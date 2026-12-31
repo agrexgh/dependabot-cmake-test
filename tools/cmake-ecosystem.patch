@@ -1,0 +1,2035 @@
+From 0b17be8e5cf369e50b2c960792912612d44208f0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 05:24:24 +0000
+Subject: [PATCH] Add CMake ecosystem
+
+Update version tags in FetchContent_Declare calls that use a literal
+GIT_REPOSITORY and GIT_TAG. The ecosystem is behind the beta flag.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VAJ7FdtUZoaHUdci1NXnK7
+---
+ .devcontainer/core-dev/devcontainer.json      |   3 +
+ .github/ci-filters.yml                        |   3 +
+ .github/issue-labeler.yml                     |   3 +
+ .github/labeler.yml                           |   4 +
+ .github/release.yml                           |   1 +
+ .github/smoke-filters.yml                     |   3 +
+ .github/smoke-matrix.json                     |   5 +
+ .github/workflows/ci.yml                      |   1 +
+ Dockerfile.updater-core                       |   2 +-
+ Gemfile                                       |   1 +
+ Gemfile.lock                                  |   8 +
+ bin/docker-dev-shell                          |   5 +
+ bin/dry-run.rb                                |   4 +
+ cmake/.bundle/config                          |   1 +
+ cmake/.gitignore                              |   4 +
+ cmake/.rubocop.yml                            |   1 +
+ cmake/Dockerfile                              |   7 +
+ cmake/README.md                               |  39 +++++
+ cmake/dependabot-cmake.gemspec                |  35 +++++
+ cmake/lib/dependabot/cmake.rb                 |  19 +++
+ cmake/lib/dependabot/cmake/argument.rb        |  26 ++++
+ cmake/lib/dependabot/cmake/command_scanner.rb | 134 ++++++++++++++++
+ cmake/lib/dependabot/cmake/file_fetcher.rb    |  62 ++++++++
+ cmake/lib/dependabot/cmake/file_parser.rb     |  90 +++++++++++
+ cmake/lib/dependabot/cmake/file_updater.rb    |  74 +++++++++
+ cmake/lib/dependabot/cmake/git_declaration.rb |  63 ++++++++
+ cmake/lib/dependabot/cmake/metadata_finder.rb |  24 +++
+ cmake/lib/dependabot/cmake/package_manager.rb |  28 ++++
+ cmake/lib/dependabot/cmake/requirement.rb     |  31 ++++
+ cmake/lib/dependabot/cmake/update_checker.rb  |  94 +++++++++++
+ cmake/lib/dependabot/cmake/version.rb         |  14 ++
+ cmake/script/ci-test                          |  11 ++
+ .../dependabot/cmake/command_scanner_spec.rb  |  55 +++++++
+ .../dependabot/cmake/file_fetcher_spec.rb     |  90 +++++++++++
+ .../spec/dependabot/cmake/file_parser_spec.rb | 117 ++++++++++++++
+ .../dependabot/cmake/file_updater_spec.rb     | 115 ++++++++++++++
+ .../dependabot/cmake/metadata_finder_spec.rb  |  33 ++++
+ .../spec/dependabot/cmake/requirement_spec.rb |  15 ++
+ .../dependabot/cmake/update_checker_spec.rb   | 146 ++++++++++++++++++
+ cmake/spec/dependabot/cmake_spec.rb           |  10 ++
+ cmake/spec/fixtures/git/upload_packs/json     | Bin 0 -> 693 bytes
+ cmake/spec/fixtures/manifests/CMakeLists.txt  |  41 +++++
+ cmake/spec/spec_helper.rb                     |  12 ++
+ common/lib/dependabot/config/file.rb          |   1 +
+ docker-bake.hcl                               |   1 +
+ omnibus/dependabot-omnibus.gemspec            |   1 +
+ omnibus/lib/dependabot/omnibus.rb             |   1 +
+ rakelib/support/helpers.rb                    |   1 +
+ script/dependabot                             |   1 +
+ updater/Gemfile                               |   1 +
+ updater/Gemfile.lock                          |   8 +
+ updater/lib/dependabot/setup.rb               |   2 +
+ 52 files changed, 1450 insertions(+), 1 deletion(-)
+ create mode 100644 cmake/.bundle/config
+ create mode 100644 cmake/.gitignore
+ create mode 100644 cmake/.rubocop.yml
+ create mode 100644 cmake/Dockerfile
+ create mode 100644 cmake/README.md
+ create mode 100644 cmake/dependabot-cmake.gemspec
+ create mode 100644 cmake/lib/dependabot/cmake.rb
+ create mode 100644 cmake/lib/dependabot/cmake/argument.rb
+ create mode 100644 cmake/lib/dependabot/cmake/command_scanner.rb
+ create mode 100644 cmake/lib/dependabot/cmake/file_fetcher.rb
+ create mode 100644 cmake/lib/dependabot/cmake/file_parser.rb
+ create mode 100644 cmake/lib/dependabot/cmake/file_updater.rb
+ create mode 100644 cmake/lib/dependabot/cmake/git_declaration.rb
+ create mode 100644 cmake/lib/dependabot/cmake/metadata_finder.rb
+ create mode 100644 cmake/lib/dependabot/cmake/package_manager.rb
+ create mode 100644 cmake/lib/dependabot/cmake/requirement.rb
+ create mode 100644 cmake/lib/dependabot/cmake/update_checker.rb
+ create mode 100644 cmake/lib/dependabot/cmake/version.rb
+ create mode 100755 cmake/script/ci-test
+ create mode 100644 cmake/spec/dependabot/cmake/command_scanner_spec.rb
+ create mode 100644 cmake/spec/dependabot/cmake/file_fetcher_spec.rb
+ create mode 100644 cmake/spec/dependabot/cmake/file_parser_spec.rb
+ create mode 100644 cmake/spec/dependabot/cmake/file_updater_spec.rb
+ create mode 100644 cmake/spec/dependabot/cmake/metadata_finder_spec.rb
+ create mode 100644 cmake/spec/dependabot/cmake/requirement_spec.rb
+ create mode 100644 cmake/spec/dependabot/cmake/update_checker_spec.rb
+ create mode 100644 cmake/spec/dependabot/cmake_spec.rb
+ create mode 100644 cmake/spec/fixtures/git/upload_packs/json
+ create mode 100644 cmake/spec/fixtures/manifests/CMakeLists.txt
+ create mode 100644 cmake/spec/spec_helper.rb
+
+diff --git a/.devcontainer/core-dev/devcontainer.json b/.devcontainer/core-dev/devcontainer.json
+index f9317a7..6ba7a00 100644
+--- a/.devcontainer/core-dev/devcontainer.json
++++ b/.devcontainer/core-dev/devcontainer.json
+@@ -27,6 +27,9 @@
+     "-v", "${localWorkspaceFolder}/cargo/dependabot-cargo.gemspec:/home/dependabot/dependabot-core/cargo/dependabot-cargo.gemspec",
+     "-v", "${localWorkspaceFolder}/cargo/lib:/home/dependabot/dependabot-core/cargo/lib",
+     "-v", "${localWorkspaceFolder}/cargo/spec:/home/dependabot/dependabot-core/cargo/spec",
++    "-v", "${localWorkspaceFolder}/cmake/dependabot-cmake.gemspec:/home/dependabot/dependabot-core/cmake/dependabot-cmake.gemspec",
++    "-v", "${localWorkspaceFolder}/cmake/lib:/home/dependabot/dependabot-core/cmake/lib",
++    "-v", "${localWorkspaceFolder}/cmake/spec:/home/dependabot/dependabot-core/cmake/spec",
+     "-v", "${localWorkspaceFolder}/composer/dependabot-composer.gemspec:/home/dependabot/dependabot-core/composer/dependabot-composer.gemspec",
+     "-v", "${localWorkspaceFolder}/composer/lib:/home/dependabot/dependabot-core/composer/lib",
+     "-v", "${localWorkspaceFolder}/composer/spec:/home/dependabot/dependabot-core/composer/spec",
+diff --git a/.github/ci-filters.yml b/.github/ci-filters.yml
+index 6792c28..de10fdf 100644
+--- a/.github/ci-filters.yml
++++ b/.github/ci-filters.yml
+@@ -29,6 +29,9 @@ bundler:
+ cargo:
+   - *shared
+   - 'cargo/**'
++cmake:
++  - *shared
++  - 'cmake/**'
+ common:
+   - *shared
+   - '**/**'
+diff --git a/.github/issue-labeler.yml b/.github/issue-labeler.yml
+index 8d87207..86ffe89 100644
+--- a/.github/issue-labeler.yml
++++ b/.github/issue-labeler.yml
+@@ -96,3 +96,6 @@
+ 
+ "L: apm":
+     - '(apm)'
++
++"L: cpp:cmake":
++    - '(cmake)'
+diff --git a/.github/labeler.yml b/.github/labeler.yml
+index 0d60c05..ca1e834 100644
+--- a/.github/labeler.yml
++++ b/.github/labeler.yml
+@@ -108,6 +108,10 @@
+ - changed-files:
+   - any-glob-to-any-file: helm/**
+ 
++"L: cpp:cmake":
++- changed-files:
++  - any-glob-to-any-file: cmake/**
++
+ "L: cpp:vcpkg":
+ - changed-files:
+   - any-glob-to-any-file: vcpkg/**
+diff --git a/.github/release.yml b/.github/release.yml
+index f18e674..c4b6a03 100644
+--- a/.github/release.yml
++++ b/.github/release.yml
+@@ -119,6 +119,7 @@ changelog:
+ 
+     - title: C++
+       labels:
++        - "L: cpp:cmake"
+         - "L: cpp:vcpkg"
+       exclude:
+         labels: [dependencies, "sorbet 🍦", "T: tech-debt ⚙️", "build 🛠"]
+diff --git a/.github/smoke-filters.yml b/.github/smoke-filters.yml
+index d494a56..22d1ee5 100644
+--- a/.github/smoke-filters.yml
++++ b/.github/smoke-filters.yml
+@@ -11,6 +11,9 @@ apm:
+ bazel:
+   - *common
+   - 'bazel/**'
++cmake:
++  - *common
++  - 'cmake/**'
+ deno:
+   - *common
+   - 'deno/**'
+diff --git a/.github/smoke-matrix.json b/.github/smoke-matrix.json
+index 78dc23a..91cc235 100644
+--- a/.github/smoke-matrix.json
++++ b/.github/smoke-matrix.json
+@@ -19,6 +19,11 @@
+     "test": "cargo",
+     "ecosystem": "cargo"
+   },
++  {
++    "core": "cmake",
++    "test": "cmake",
++    "ecosystem": "cmake"
++  },
+   {
+     "core": "composer",
+     "test": "composer",
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index b364e4c..6bb9373 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -28,6 +28,7 @@ jobs:
+           - { path: bun, name: bun, ecosystem: bun }
+           - { path: bundler, name: bundler, ecosystem: bundler }
+           - { path: cargo, name: cargo, ecosystem: cargo }
++          - { path: cmake, name: cmake, ecosystem: cmake }
+           - { path: common, name: common, ecosystem: common }
+           - { path: composer, name: composer, ecosystem: composer }
+           - { path: conda, name: conda, ecosystem: conda }
+diff --git a/Dockerfile.updater-core b/Dockerfile.updater-core
+index 7d52387..83b641f 100644
+--- a/Dockerfile.updater-core
++++ b/Dockerfile.updater-core
+@@ -167,7 +167,7 @@ COPY --chown=dependabot:dependabot --parents */.bundle */*.gemspec common/lib/de
+ # Entries are either "<name>" (gem lives in a directory matching its name) or
+ # "<name>:<dir>" when multiple gems share a directory (e.g. dependabot-docker
+ # and dependabot-docker_compose both ship from docker/).
+-ARG ECOSYSTEM_LIST="apm bazel bun bundler cargo composer conda deno devcontainers docker docker_compose:docker dotnet_sdk elm git_submodules github_actions go_modules gradle helm hex julia maven nix npm_and_yarn nuget opentofu pre_commit pub python rust_toolchain sbt silent swift terraform uv vcpkg"
++ARG ECOSYSTEM_LIST="apm bazel bun bundler cargo cmake composer conda deno devcontainers docker docker_compose:docker dotnet_sdk elm git_submodules github_actions go_modules gradle helm hex julia maven nix npm_and_yarn nuget opentofu pre_commit pub python rust_toolchain sbt silent swift terraform uv vcpkg"
+ # prevent having all the source in every ecosystem image
+ RUN for entry in $ECOSYSTEM_LIST; do \
+     name="${entry%%:*}"; \
+diff --git a/Gemfile b/Gemfile
+index 8659dce..b16885f 100644
+--- a/Gemfile
++++ b/Gemfile
+@@ -7,6 +7,7 @@ gem "dependabot-bazel", path: "bazel"
+ gem "dependabot-bun", path: "bun"
+ gem "dependabot-bundler", path: "bundler"
+ gem "dependabot-cargo", path: "cargo"
++gem "dependabot-cmake", path: "cmake"
+ gem "dependabot-common", path: "common"
+ gem "dependabot-composer", path: "composer"
+ gem "dependabot-conda", path: "conda"
+diff --git a/Gemfile.lock b/Gemfile.lock
+index 559275b..ad2b287 100644
+--- a/Gemfile.lock
++++ b/Gemfile.lock
+@@ -29,6 +29,12 @@ PATH
+     dependabot-cargo (0.409.0)
+       dependabot-common (= 0.409.0)
+ 
++PATH
++  remote: cmake
++  specs:
++    dependabot-cmake (0.409.0)
++      dependabot-common (= 0.409.0)
++
+ PATH
+   remote: common
+   specs:
+@@ -484,6 +490,7 @@ DEPENDENCIES
+   dependabot-bun!
+   dependabot-bundler!
+   dependabot-cargo!
++  dependabot-cmake!
+   dependabot-common!
+   dependabot-composer!
+   dependabot-conda!
+@@ -555,6 +562,7 @@ CHECKSUMS
+   dependabot-bun (0.409.0)
+   dependabot-bundler (0.409.0)
+   dependabot-cargo (0.409.0)
++  dependabot-cmake (0.409.0)
+   dependabot-common (0.409.0)
+   dependabot-composer (0.409.0)
+   dependabot-conda (0.409.0)
+diff --git a/bin/docker-dev-shell b/bin/docker-dev-shell
+index 0a1c9a5..bcbb636 100755
+--- a/bin/docker-dev-shell
++++ b/bin/docker-dev-shell
+@@ -160,6 +160,11 @@ docker run --rm -ti \
+   -v "$(pwd)/cargo/lib:$CODE_DIR/cargo/lib" \
+   -v "$(pwd)/cargo/script:$CODE_DIR/cargo/script" \
+   -v "$(pwd)/cargo/spec:$CODE_DIR/cargo/spec" \
++  -v "$(pwd)/cmake/.rubocop.yml:$CODE_DIR/cmake/.rubocop.yml" \
++  -v "$(pwd)/cmake/dependabot-cmake.gemspec:$CODE_DIR/cmake/dependabot-cmake.gemspec" \
++  -v "$(pwd)/cmake/lib:$CODE_DIR/cmake/lib" \
++  -v "$(pwd)/cmake/script:$CODE_DIR/cmake/script" \
++  -v "$(pwd)/cmake/spec:$CODE_DIR/cmake/spec" \
+   -v "$(pwd)/common/.rubocop.yml:$CODE_DIR/common/.rubocop.yml" \
+   -v "$(pwd)/common/bin:$CODE_DIR/common/bin" \
+   -v "$(pwd)/common/dependabot-common.gemspec:$CODE_DIR/common/dependabot-common.gemspec" \
+diff --git a/bin/dry-run.rb b/bin/dry-run.rb
+index d57918c..b53896a 100755
+--- a/bin/dry-run.rb
++++ b/bin/dry-run.rb
+@@ -23,6 +23,7 @@
+ # - bun
+ # - bundler
+ # - cargo
++# - cmake
+ # - composer
+ # - conda
+ # - devcontainers
+@@ -64,6 +65,7 @@ $LOAD_PATH << "./bazel/lib"
+ $LOAD_PATH << "./bun/lib"
+ $LOAD_PATH << "./bundler/lib"
+ $LOAD_PATH << "./cargo/lib"
++$LOAD_PATH << "./cmake/lib"
+ $LOAD_PATH << "./common/lib"
+ $LOAD_PATH << "./composer/lib"
+ $LOAD_PATH << "./conda/lib"
+@@ -125,6 +127,7 @@ require "dependabot/bazel"
+ require "dependabot/bun"
+ require "dependabot/bundler"
+ require "dependabot/cargo"
++require "dependabot/cmake"
+ require "dependabot/composer"
+ require "dependabot/conda"
+ require "dependabot/deno"
+@@ -377,6 +380,7 @@ valid_package_managers = %w(
+   bun
+   bundler
+   cargo
++  cmake
+   composer
+   conda
+   deno
+diff --git a/cmake/.bundle/config b/cmake/.bundle/config
+new file mode 100644
+index 0000000..3faf5cf
+--- /dev/null
++++ b/cmake/.bundle/config
+@@ -0,0 +1 @@
++BUNDLE_GEMFILE: "../dependabot-updater/Gemfile"
+diff --git a/cmake/.gitignore b/cmake/.gitignore
+new file mode 100644
+index 0000000..e8fae25
+--- /dev/null
++++ b/cmake/.gitignore
+@@ -0,0 +1,4 @@
++/.bundle/*
++!.bundle/config
++/tmp
++/dependabot-*.gem
+diff --git a/cmake/.rubocop.yml b/cmake/.rubocop.yml
+new file mode 100644
+index 0000000..fc2019d
+--- /dev/null
++++ b/cmake/.rubocop.yml
+@@ -0,0 +1 @@
++inherit_from: ../.rubocop.yml
+diff --git a/cmake/Dockerfile b/cmake/Dockerfile
+new file mode 100644
+index 0000000..3fca16c
+--- /dev/null
++++ b/cmake/Dockerfile
+@@ -0,0 +1,7 @@
++# syntax=docker.io/docker/dockerfile:1.20
++FROM ghcr.io/dependabot/dependabot-updater-core
++
++USER dependabot
++
++COPY --chown=dependabot:dependabot --parents cmake common $DEPENDABOT_HOME/
++COPY --chown=dependabot:dependabot updater $DEPENDABOT_HOME/dependabot-updater
+diff --git a/cmake/README.md b/cmake/README.md
+new file mode 100644
+index 0000000..7698705
+--- /dev/null
++++ b/cmake/README.md
+@@ -0,0 +1,39 @@
++## `dependabot-cmake`
++
++CMake support for [`dependabot-core`][core-repo].
++
++### Running locally
++
++1. Start a development shell
++
++  ```
++  $ bin/docker-dev-shell cmake
++  ```
++
++2. Run tests
++  ```
++  [dependabot-core-dev] ~ $ cd cmake && rspec
++  ```
++
++### What is updated
++
++Dependabot reads `CMakeLists.txt` and `*.cmake` files in the configured directory, and updates the version tag in
++[`FetchContent_Declare`][fetch-content] calls:
++
++```cmake
++FetchContent_Declare(
++  googletest
++  GIT_REPOSITORY https://github.com/google/googletest.git
++  GIT_TAG        v1.14.0
++)
++```
++
++CMake itself is never run. These declarations are left alone:
++
++- `GIT_REPOSITORY` or `GIT_TAG` values that use variables, generator expressions or escape sequences
++- `GIT_TAG` values that are commit SHAs, branches, or tags without a dotted version
++- dependencies downloaded with `URL`, `SVN_REPOSITORY` or any other method
++- files in other directories, which need their own entry in `directories`
++
++[core-repo]: https://github.com/dependabot/dependabot-core
++[fetch-content]: https://cmake.org/cmake/help/latest/module/FetchContent.html
+diff --git a/cmake/dependabot-cmake.gemspec b/cmake/dependabot-cmake.gemspec
+new file mode 100644
+index 0000000..e8f6382
+--- /dev/null
++++ b/cmake/dependabot-cmake.gemspec
+@@ -0,0 +1,35 @@
++# frozen_string_literal: true
++
++Gem::Specification.new do |spec|
++  common_gemspec =
++    Bundler.load_gemspec_uncached("../common/dependabot-common.gemspec")
++
++  spec.name         = "dependabot-cmake"
++  spec.summary      = "Provides Dependabot support for CMake"
++  spec.description  = "Dependabot-CMake provides support for bumping CMake dependencies via Dependabot. " \
++                      "If you want support for multiple package managers, you probably want the meta-gem " \
++                      "dependabot-omnibus."
++
++  spec.author       = common_gemspec.author
++  spec.email        = common_gemspec.email
++  spec.homepage     = common_gemspec.homepage
++  spec.license      = common_gemspec.license
++
++  spec.metadata = {
++    "bug_tracker_uri" => common_gemspec.metadata["bug_tracker_uri"],
++    "changelog_uri" => common_gemspec.metadata["changelog_uri"]
++  }
++
++  spec.version = common_gemspec.version
++  spec.required_ruby_version = common_gemspec.required_ruby_version
++  spec.required_rubygems_version = common_gemspec.required_ruby_version
++
++  spec.require_path = "lib"
++  spec.files        = Dir["lib/**/*"]
++
++  spec.add_dependency "dependabot-common", Dependabot::VERSION
++
++  common_gemspec.development_dependencies.each do |dep|
++    spec.add_development_dependency dep.name, *dep.requirement.as_list
++  end
++end
+diff --git a/cmake/lib/dependabot/cmake.rb b/cmake/lib/dependabot/cmake.rb
+new file mode 100644
+index 0000000..8e07435
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake.rb
+@@ -0,0 +1,19 @@
++# typed: strong
++# frozen_string_literal: true
++
++# These all need to be required so the various classes can be registered in a
++# lookup table of package manager names to concrete classes.
++require "dependabot/cmake/file_fetcher"
++require "dependabot/cmake/file_parser"
++require "dependabot/cmake/update_checker"
++require "dependabot/cmake/file_updater"
++require "dependabot/cmake/metadata_finder"
++require "dependabot/cmake/version"
++require "dependabot/cmake/requirement"
++
++require "dependabot/pull_request_creator/labeler"
++Dependabot::PullRequestCreator::Labeler
++  .register_label_details("cmake", name: "cmake", colour: "000000")
++
++require "dependabot/dependency"
++Dependabot::Dependency.register_production_check("cmake", ->(_) { true })
+diff --git a/cmake/lib/dependabot/cmake/argument.rb b/cmake/lib/dependabot/cmake/argument.rb
+new file mode 100644
+index 0000000..7f29866
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/argument.rb
+@@ -0,0 +1,26 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++
++module Dependabot
++  module Cmake
++    # A single argument of a CMake command, along with where its value sits in
++    # the file. Offsets are in bytes and exclude any surrounding quotes.
++    class Argument < T::ImmutableStruct
++      extend T::Sig
++
++      const :value, String
++      const :offset, Integer
++      # Bracket arguments (`[[...]]`) are never evaluated by CMake
++      const :evaluated, T::Boolean, default: true
++
++      # Whether the value is known without running CMake, i.e. it has no variable
++      # references, generator expressions or escape sequences.
++      sig { returns(T::Boolean) }
++      def literal?
++        !evaluated || !value.match?(/[$\\]/)
++      end
++    end
++  end
++end
+diff --git a/cmake/lib/dependabot/cmake/command_scanner.rb b/cmake/lib/dependabot/cmake/command_scanner.rb
+new file mode 100644
+index 0000000..abcc3ab
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/command_scanner.rb
+@@ -0,0 +1,134 @@
++# typed: strict
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++require "strscan"
++
++require "dependabot/cmake/argument"
++
++module Dependabot
++  module Cmake
++    # Finds the invocations of a command in a CMake file, following the lexical
++    # rules in https://cmake.org/cmake/help/latest/manual/cmake-language.7.html.
++    #
++    # Comments and strings are skipped properly, so a commented out command, or
++    # one mentioned in a message, is never mistaken for a real one.
++    class CommandScanner
++      extend T::Sig
++
++      SPACE = /\s+/
++      BRACKET_OPEN = /\[(?<equals>=*)\[/
++      LINE_COMMENT = /#[^\n]*/
++      COMMAND_OPEN = /(?<name>[A-Za-z_][A-Za-z0-9_]*)[ \t]*\(/
++      QUOTED = /"(?<value>(?:[^"\\]|\\.)*)"/m
++      UNQUOTED = /(?:[^\s()#"\\]|\\.)(?:[^\s()#\\]|\\.)*/m
++
++      # Scans bytes rather than characters, so that offsets are cheap to compute
++      sig { params(content: String).void }
++      def initialize(content)
++        @scanner = T.let(StringScanner.new(content.b), StringScanner)
++      end
++
++      # Command names are case-insensitive in CMake.
++      sig { params(command: String).returns(T::Array[T::Array[Argument]]) }
++      def invocations(command)
++        scanner.reset
++        found = T.let([], T::Array[T::Array[Argument]])
++
++        until scanner.eos?
++          next if ignorable_skipped?
++
++          if scanner.skip(COMMAND_OPEN)
++            name = scanner[:name]
++            arguments = scan_arguments
++            found << arguments if arguments && name.casecmp?(command)
++          else
++            scanner.getch
++          end
++        end
++
++        found
++      end
++
++      private
++
++      sig { returns(StringScanner) }
++      attr_reader :scanner
++
++      sig { returns(T::Boolean) }
++      def ignorable_skipped?
++        return true if scanner.skip(SPACE)
++        return false unless scanner.check(/#/)
++
++        scanner.getch if scanner.check(/##{BRACKET_OPEN}/o)
++        scan_bracket || scanner.skip(LINE_COMMENT) || scanner.terminate
++        true
++      end
++
++      # Returns nil if the closing parenthesis is missing
++      sig { returns(T.nilable(T::Array[Argument])) }
++      def scan_arguments
++        arguments = T.let([], T::Array[Argument])
++        depth = 1
++
++        until scanner.eos?
++          next if ignorable_skipped?
++
++          if scanner.skip(/\(/)
++            depth += 1
++          elsif scanner.skip(/\)/)
++            depth -= 1
++            return arguments if depth.zero?
++          elsif (argument = scan_argument)
++            arguments << argument
++          else
++            scanner.getch
++          end
++        end
++
++        nil
++      end
++
++      sig { returns(T.nilable(Argument)) }
++      def scan_argument
++        scan_bracket || scan_quoted || scan_unquoted
++      end
++
++      sig { returns(T.nilable(Argument)) }
++      def scan_bracket
++        return unless scanner.skip(BRACKET_OPEN)
++
++        close = "]#{scanner[:equals]}]"
++        offset = scanner.pos
++        value = scanner.scan_until(/#{Regexp.escape(close)}/) || scanner.rest
++        scanner.terminate unless scanner.matched?
++
++        argument(value.delete_suffix(close), offset, evaluated: false)
++      end
++
++      sig { returns(T.nilable(Argument)) }
++      def scan_quoted
++        offset = scanner.pos + 1
++        return argument(scanner[:value], offset) if scanner.skip(QUOTED)
++
++        # A string that is never closed runs to the end of the file
++        scanner.terminate if scanner.check(/"/)
++        nil
++      end
++
++      sig { returns(T.nilable(Argument)) }
++      def scan_unquoted
++        offset = scanner.pos
++        value = scanner.scan(UNQUOTED)
++        return unless value
++
++        argument(value, offset)
++      end
++
++      sig { params(value: String, offset: Integer, evaluated: T::Boolean).returns(Argument) }
++      def argument(value, offset, evaluated: true)
++        Argument.new(value: value.dup.force_encoding(Encoding::UTF_8), offset: offset, evaluated: evaluated)
++      end
++    end
++  end
++end
+diff --git a/cmake/lib/dependabot/cmake/file_fetcher.rb b/cmake/lib/dependabot/cmake/file_fetcher.rb
+new file mode 100644
+index 0000000..933acd7
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/file_fetcher.rb
+@@ -0,0 +1,62 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++
++require "dependabot/file_fetchers"
++require "dependabot/file_fetchers/base"
++
++module Dependabot
++  module Cmake
++    class FileFetcher < Dependabot::FileFetchers::Base
++      extend T::Sig
++
++      MANIFEST_REGEX = /(?:\ACMakeLists\.txt|\.cmake)\z/
++
++      sig { override.returns(String) }
++      def self.required_files_message
++        "Repo must contain a CMakeLists.txt or *.cmake file."
++      end
++
++      sig { override.params(filenames: T::Array[String]).returns(T::Boolean) }
++      def self.required_files_in?(filenames)
++        filenames.any? { |name| File.basename(name).match?(MANIFEST_REGEX) }
++      end
++
++      sig { override.returns(T::Array[DependencyFile]) }
++      def fetch_files
++        unless allow_beta_ecosystems?
++          raise Dependabot::DependencyFileNotFound.new(
++            nil,
++            "CMake support is currently in beta. Set ALLOW_BETA_ECOSYSTEMS=true to enable it."
++          )
++        end
++
++        return readable_manifests if readable_manifests.any?
++        raise Dependabot::DependencyFileNotParseable, T.must(manifests.first).path if manifests.any?
++
++        raise Dependabot::DependencyFileNotFound.new(nil, self.class.required_files_message)
++      end
++
++      private
++
++      sig { returns(T::Array[DependencyFile]) }
++      def manifests
++        @manifests ||= T.let(
++          repo_contents(raise_errors: false)
++            .select { |entry| entry.type == "file" && entry.name.match?(MANIFEST_REGEX) }
++            .map { |entry| fetch_file_from_host(entry.name) },
++          T.nilable(T::Array[DependencyFile])
++        )
++      end
++
++      # Files in another encoding can't be written back safely, so skip them.
++      sig { returns(T::Array[DependencyFile]) }
++      def readable_manifests
++        manifests.select { |file| T.must(file.content).valid_encoding? }
++      end
++    end
++  end
++end
++
++Dependabot::FileFetchers.register("cmake", Dependabot::Cmake::FileFetcher)
+diff --git a/cmake/lib/dependabot/cmake/file_parser.rb b/cmake/lib/dependabot/cmake/file_parser.rb
+new file mode 100644
+index 0000000..047241b
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/file_parser.rb
+@@ -0,0 +1,90 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++
++require "dependabot/cmake/git_declaration"
++require "dependabot/cmake/package_manager"
++require "dependabot/cmake/version"
++require "dependabot/dependency"
++require "dependabot/file_parsers"
++require "dependabot/file_parsers/base"
++require "dependabot/git_commit_checker"
++
++module Dependabot
++  module Cmake
++    class FileParser < Dependabot::FileParsers::Base
++      extend T::Sig
++
++      require "dependabot/file_parsers/base/dependency_set"
++
++      COMMIT_SHA_REGEX = /\A\h{40}\z/
++
++      sig { override.returns(T::Array[Dependabot::Dependency]) }
++      def parse
++        dependency_set = DependencySet.new
++
++        dependency_files.each do |file|
++          GitDeclaration.all_in(T.must(file.content)).each do |declaration|
++            dependency_set << build_dependency(file, declaration)
++          end
++        end
++
++        dependency_set.dependencies
++      end
++
++      sig { override.returns(Ecosystem) }
++      def ecosystem
++        @ecosystem ||= T.let(
++          Ecosystem.new(name: ECOSYSTEM, package_manager: PackageManager.new),
++          T.nilable(Ecosystem)
++        )
++      end
++
++      private
++
++      sig { params(file: Dependabot::DependencyFile, declaration: GitDeclaration).returns(Dependabot::Dependency) }
++      def build_dependency(file, declaration)
++        name = declaration.dependency_name
++        ref = declaration.tag.value
++
++        Dependency.new(
++          name: name,
++          version: version_from(ref),
++          package_manager: "cmake",
++          requirements: [{
++            requirement: nil,
++            file: file.name,
++            source: { type: "git", url: url_for(name, declaration), ref: ref, branch: nil },
++            groups: []
++          }]
++        )
++      end
++
++      # A dependency must have a single URL, so the first spelling found is used
++      # for every declaration of the same repository.
++      sig { params(name: String, declaration: GitDeclaration).returns(String) }
++      def url_for(name, declaration)
++        @urls ||= T.let({}, T.nilable(T::Hash[String, String]))
++        @urls[name] ||= declaration.url
++      end
++
++      sig { params(ref: String).returns(T.nilable(String)) }
++      def version_from(ref)
++        return ref if ref.match?(COMMIT_SHA_REGEX)
++
++        version = ref.match(GitCommitChecker::VERSION_REGEX)&.[](:version)
++        version if Version.correct?(version)
++      end
++
++      sig { override.void }
++      def check_required_files
++        return if dependency_files.any?
++
++        raise "No CMake files!"
++      end
++    end
++  end
++end
++
++Dependabot::FileParsers.register("cmake", Dependabot::Cmake::FileParser)
+diff --git a/cmake/lib/dependabot/cmake/file_updater.rb b/cmake/lib/dependabot/cmake/file_updater.rb
+new file mode 100644
+index 0000000..13e6994
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/file_updater.rb
+@@ -0,0 +1,74 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++
++require "dependabot/cmake/git_declaration"
++require "dependabot/file_updaters"
++require "dependabot/file_updaters/base"
++
++module Dependabot
++  module Cmake
++    class FileUpdater < Dependabot::FileUpdaters::Base
++      extend T::Sig
++
++      sig { override.returns(T::Array[Dependabot::DependencyFile]) }
++      def updated_dependency_files
++        updated_files = dependency_files.filter_map do |file|
++          content = updated_content(file)
++          updated_file(file: file, content: content) if content != file.content
++        end
++        raise "No files changed!" if updated_files.none?
++
++        updated_files
++      end
++
++      private
++
++      sig { override.void }
++      def check_required_files
++        return if dependency_files.any?
++
++        raise "No CMake files!"
++      end
++
++      sig { params(file: Dependabot::DependencyFile).returns(String) }
++      def updated_content(file)
++        dependencies.reduce(T.must(file.content)) do |content, dependency|
++          replace_tags(content, dependency.name, ref_changes(file, dependency))
++        end
++      end
++
++      # Maps each old ref of the dependency in this file to its new one
++      sig do
++        params(file: Dependabot::DependencyFile, dependency: Dependabot::Dependency)
++          .returns(T::Hash[String, String])
++      end
++      def ref_changes(file, dependency)
++        dependency.requirements.zip(T.must(dependency.previous_requirements)).filter_map do |new_req, old_req|
++          next unless new_req.file == file.name
++
++          [T.must(old_req&.source_string("ref")), T.must(new_req.source_string("ref"))]
++        end.to_h
++      end
++
++      # Replaces from the end of the file, so that earlier offsets stay valid
++      sig { params(content: String, name: String, changes: T::Hash[String, String]).returns(String) }
++      def replace_tags(content, name, changes)
++        updated = content.b
++
++        GitDeclaration.all_in(content).reverse_each do |declaration|
++          old_ref = declaration.tag.value
++          new_ref = changes[old_ref]
++          next unless new_ref && declaration.dependency_name == name
++
++          updated[declaration.tag.offset, old_ref.bytesize] = new_ref.b
++        end
++
++        updated.force_encoding(content.encoding)
++      end
++    end
++  end
++end
++
++Dependabot::FileUpdaters.register("cmake", Dependabot::Cmake::FileUpdater)
+diff --git a/cmake/lib/dependabot/cmake/git_declaration.rb b/cmake/lib/dependabot/cmake/git_declaration.rb
+new file mode 100644
+index 0000000..2e2cb4e
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/git_declaration.rb
+@@ -0,0 +1,63 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++require "uri"
++
++require "dependabot/cmake/argument"
++require "dependabot/cmake/command_scanner"
++require "dependabot/shared_helpers"
++
++module Dependabot
++  module Cmake
++    # A `FetchContent_Declare` call that downloads a Git repository at a given ref.
++    class GitDeclaration < T::ImmutableStruct
++      extend T::Sig
++
++      COMMAND = "FetchContent_Declare"
++      REMOTE_URL_REGEX = %r{\A(?:(?:https?|git|ssh)://|[\w.-]+@[\w.-]+:)}
++
++      const :url, String
++      const :tag, Argument
++
++      # Declarations that depend on CMake variables are left out, since their
++      # values are only known when CMake runs.
++      sig { params(content: String).returns(T::Array[GitDeclaration]) }
++      def self.all_in(content)
++        CommandScanner.new(content).invocations(COMMAND).filter_map { |arguments| from_arguments(arguments) }
++      end
++
++      sig { params(arguments: T::Array[Argument]).returns(T.nilable(GitDeclaration)) }
++      def self.from_arguments(arguments)
++        repository = literal_option(arguments, "GIT_REPOSITORY")
++        tag = literal_option(arguments, "GIT_TAG")
++        return unless repository && tag
++        return unless repository.value.match?(REMOTE_URL_REGEX)
++
++        new(url: repository.value, tag: tag)
++      end
++      private_class_method :from_arguments
++
++      # Ignores options given more than once, as it's unclear which one applies.
++      sig { params(arguments: T::Array[Argument], keyword: String).returns(T.nilable(Argument)) }
++      def self.literal_option(arguments, keyword)
++        indexes = arguments.each_index.select { |index| arguments.fetch(index).value == keyword }
++        return unless indexes.one?
++
++        value = arguments[indexes.fetch(0) + 1]
++        value if value&.literal?
++      end
++      private_class_method :literal_option
++
++      # The same repository can be written in several ways, e.g. with or without
++      # ".git", so the name is based on a normalised URL.
++      sig { returns(String) }
++      def dependency_name
++        uri = URI.parse(SharedHelpers.scp_to_standard(url).downcase)
++        "#{uri.host}#{uri.path}".delete_prefix("www.").delete_suffix("/").delete_suffix(".git")
++      rescue URI::InvalidURIError
++        url.downcase.delete_suffix("/").delete_suffix(".git")
++      end
++    end
++  end
++end
+diff --git a/cmake/lib/dependabot/cmake/metadata_finder.rb b/cmake/lib/dependabot/cmake/metadata_finder.rb
+new file mode 100644
+index 0000000..208cab3
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/metadata_finder.rb
+@@ -0,0 +1,24 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++
++require "dependabot/metadata_finders"
++require "dependabot/metadata_finders/base"
++
++module Dependabot
++  module Cmake
++    class MetadataFinder < Dependabot::MetadataFinders::Base
++      extend T::Sig
++
++      private
++
++      sig { override.returns(T.nilable(Dependabot::Source)) }
++      def look_up_source
++        Source.from_url(dependency.source_string("url", allowed_types: ["git"]))
++      end
++    end
++  end
++end
++
++Dependabot::MetadataFinders.register("cmake", Dependabot::Cmake::MetadataFinder)
+diff --git a/cmake/lib/dependabot/cmake/package_manager.rb b/cmake/lib/dependabot/cmake/package_manager.rb
+new file mode 100644
+index 0000000..8f59024
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/package_manager.rb
+@@ -0,0 +1,28 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++
++require "dependabot/cmake/version"
++require "dependabot/ecosystem"
++
++module Dependabot
++  module Cmake
++    ECOSYSTEM = "cmake"
++
++    class PackageManager < Dependabot::Ecosystem::VersionManager
++      extend T::Sig
++
++      NAME = "cmake"
++
++      # CMake itself is never run, so this is a placeholder rather than the
++      # version of an installed tool.
++      VERSION = "1.0.0"
++
++      sig { void }
++      def initialize
++        super(name: NAME, version: Version.new(VERSION))
++      end
++    end
++  end
++end
+diff --git a/cmake/lib/dependabot/cmake/requirement.rb b/cmake/lib/dependabot/cmake/requirement.rb
+new file mode 100644
+index 0000000..3e38806
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/requirement.rb
+@@ -0,0 +1,31 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++
++require "dependabot/requirement"
++require "dependabot/utils"
++
++module Dependabot
++  module Cmake
++    class Requirement < Dependabot::Requirement
++      extend T::Sig
++
++      # CMake has no version ranges for Git tags. Requirements are only used for
++      # the `ignore` conditions, which never contain an "or" separator.
++      sig { override.params(requirement_string: T.nilable(String)).returns(T::Array[Requirement]) }
++      def self.requirements_array(requirement_string)
++        [new(requirement_string)]
++      end
++
++      # Accepts requirement strings like "~> 4.2.5, >= 4.2.5.1" without first
++      # needing to split them.
++      sig { params(requirements: T.nilable(T.any(String, T::Array[String]))).void }
++      def initialize(*requirements)
++        super(requirements.flatten.flat_map { |req| req&.split(",")&.map(&:strip) })
++      end
++    end
++  end
++end
++
++Dependabot::Utils.register_requirement_class("cmake", Dependabot::Cmake::Requirement)
+diff --git a/cmake/lib/dependabot/cmake/update_checker.rb b/cmake/lib/dependabot/cmake/update_checker.rb
+new file mode 100644
+index 0000000..5e03249
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/update_checker.rb
+@@ -0,0 +1,94 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "sorbet-runtime"
++
++require "dependabot/cmake/file_parser"
++require "dependabot/cmake/requirement"
++require "dependabot/cmake/version"
++require "dependabot/git_commit_checker"
++require "dependabot/update_checkers"
++require "dependabot/update_checkers/base"
++
++module Dependabot
++  module Cmake
++    class UpdateChecker < Dependabot::UpdateCheckers::Base
++      extend T::Sig
++
++      sig { override.returns(T.nilable(T.any(String, Gem::Version))) }
++      def latest_version
++        latest_tags.values.compact.filter_map(&:version).max || current_version || dependency.version
++      end
++
++      # CMake doesn't resolve versions, so any tag can be used.
++      sig { override.returns(T.nilable(T.any(String, Gem::Version))) }
++      def latest_resolvable_version
++        latest_version
++      end
++
++      sig { override.returns(T.nilable(T.any(String, Gem::Version))) }
++      def latest_resolvable_version_with_no_unlock
++        # The version is always part of the manifest
++        current_version || dependency.version
++      end
++
++      sig { override.returns(T::Array[Dependabot::DependencyRequirement]) }
++      def updated_requirements
++        dependency.requirements.map do |requirement|
++          new_tag = latest_tags[requirement]
++          next requirement unless new_tag && newer?(new_tag, requirement)
++
++          source = T.must(requirement.source_hash).merge(ref: new_tag.tag)
++          Dependabot::DependencyRequirement.create(requirement.merge(source: source))
++        end
++      end
++
++      private
++
++      sig { override.returns(T::Boolean) }
++      def latest_version_resolvable_with_full_unlock?
++        false
++      end
++
++      sig { override.returns(T::Array[Dependabot::Dependency]) }
++      def updated_dependencies_after_full_unlock
++        raise NotImplementedError
++      end
++
++      # The same repository may be declared with a different tag in each file, so
++      # every requirement is looked up separately.
++      sig { returns(T::Hash[Dependabot::DependencyRequirement, T.nilable(Dependabot::GitTagDetails)]) }
++      def latest_tags
++        @latest_tags ||= T.let(
++          dependency.requirements.to_h { |requirement| [requirement, latest_tag_for(requirement)] },
++          T.nilable(T::Hash[Dependabot::DependencyRequirement, T.nilable(Dependabot::GitTagDetails)])
++        )
++      end
++
++      # Only version tags are updated. Commit SHAs and branches are left alone.
++      sig { params(requirement: Dependabot::DependencyRequirement).returns(T.nilable(Dependabot::GitTagDetails)) }
++      def latest_tag_for(requirement)
++        return if requirement.source_string("ref")&.match?(FileParser::COMMIT_SHA_REGEX)
++
++        Dependabot::GitCommitChecker.new(
++          dependency: dependency,
++          credentials: credentials,
++          ignored_versions: ignored_versions,
++          raise_on_ignored: raise_on_ignored,
++          dependency_source_details: requirement.source_hash&.transform_keys(&:to_sym)
++        ).local_tag_for_pinned_version_ref(update_cooldown)
++      end
++
++      sig { params(tag: Dependabot::GitTagDetails, requirement: Dependabot::DependencyRequirement).returns(T::Boolean) }
++      def newer?(tag, requirement)
++        old_version = requirement.source_string("ref")&.match(GitCommitChecker::VERSION_REGEX)&.[](:version)
++        new_version = tag.version
++        return false unless new_version && Version.correct?(old_version)
++
++        new_version > Version.new(old_version)
++      end
++    end
++  end
++end
++
++Dependabot::UpdateCheckers.register("cmake", Dependabot::Cmake::UpdateChecker)
+diff --git a/cmake/lib/dependabot/cmake/version.rb b/cmake/lib/dependabot/cmake/version.rb
+new file mode 100644
+index 0000000..fdb7a8a
+--- /dev/null
++++ b/cmake/lib/dependabot/cmake/version.rb
+@@ -0,0 +1,14 @@
++# typed: strong
++# frozen_string_literal: true
++
++require "dependabot/version"
++require "dependabot/utils"
++
++module Dependabot
++  module Cmake
++    class Version < Dependabot::Version
++    end
++  end
++end
++
++Dependabot::Utils.register_version_class("cmake", Dependabot::Cmake::Version)
+diff --git a/cmake/script/ci-test b/cmake/script/ci-test
+new file mode 100755
+index 0000000..e9f01ec
+--- /dev/null
++++ b/cmake/script/ci-test
+@@ -0,0 +1,11 @@
++#!/usr/bin/env bash
++
++set -e
++
++bundle install
++bundle exec turbo_tests2 --verbose
++
++# TODO: If you have native helpers or additional tests, add them here
++# Example:
++# cd /opt/cmake && npm run lint && cd -
++# cd /opt/cmake && npm test && cd -
+diff --git a/cmake/spec/dependabot/cmake/command_scanner_spec.rb b/cmake/spec/dependabot/cmake/command_scanner_spec.rb
+new file mode 100644
+index 0000000..abe86b4
+--- /dev/null
++++ b/cmake/spec/dependabot/cmake/command_scanner_spec.rb
+@@ -0,0 +1,55 @@
++# typed: false
++# frozen_string_literal: true
++
++require "spec_helper"
++require "dependabot/cmake/command_scanner"
++
++RSpec.describe Dependabot::Cmake::CommandScanner do
++  def values(content)
++    described_class.new(content).invocations("cmd").map { |arguments| arguments.map(&:value) }
++  end
++
++  it "finds every invocation, ignoring case and whitespace" do
++    expect(values("cmd(a b)\n  CMD (\n  c\n)")).to eq([%w(a b), ["c"]])
++  end
++
++  it "ignores commands whose name only contains the given one" do
++    expect(values("my_cmd(a)\ncmd2(b)\ncmd_x(c)")).to be_empty
++  end
++
++  it "ignores line comments and bracket comments" do
++    expect(values("# cmd(a)\n#[[ cmd(b)\ncmd(c) ]]\n#[=[ ]] cmd(d) ]=]\ncmd(e # f)\n g)")).to eq([%w(e g)])
++  end
++
++  it "ignores commands inside strings" do
++    expect(values(%q{message("cmd(a) \" cmd(b)")} + "\nmessage([[cmd(c)]])\ncmd(d)")).to eq([["d"]])
++  end
++
++  it "reads quoted and bracket arguments" do
++    expect(values('cmd("a b)" [[c)]] [=[d]]]=] "")')).to eq([["a b)", "c)", "d]]", ""]])
++  end
++
++  it "reads arguments in nested parentheses" do
++    expect(values("cmd(a (b c) d)\ncmd(e)")).to eq([%w(a b c d), ["e"]])
++  end
++
++  it "ignores invocations that are never closed" do
++    expect(values("cmd(a")).to be_empty
++    expect(values('cmd("a)')).to be_empty
++    expect(values("cmd([[a)")).to be_empty
++    expect(values("#[[ cmd(a)")).to be_empty
++  end
++
++  it "reports byte offsets of the values" do
++    content = %(# caf\u00e9\ncmd(a "b" [[c]]))
++    arguments = described_class.new(content).invocations("cmd").first
++
++    expect(arguments.map { |argument| content.byteslice(argument.offset, 1) }).to eq(%w(a b c))
++  end
++
++  it "knows which values depend on CMake" do
++    arguments = described_class.new('cmd(a ${b} "$ENV{c}" $<d> e\;f [[${g}]])').invocations("cmd").first
++
++    expect(arguments.map(&:literal?)).to eq([true, false, false, false, false, true])
++  end
++end
+diff --git a/cmake/spec/dependabot/cmake/file_fetcher_spec.rb b/cmake/spec/dependabot/cmake/file_fetcher_spec.rb
+new file mode 100644
+index 0000000..95b2f9a
+--- /dev/null
++++ b/cmake/spec/dependabot/cmake/file_fetcher_spec.rb
+@@ -0,0 +1,90 @@
++# typed: false
++# frozen_string_literal: true
++
++require "spec_helper"
++require "dependabot/cmake/file_fetcher"
++require_common_spec "file_fetchers/shared_examples_for_file_fetchers"
++
++RSpec.describe Dependabot::Cmake::FileFetcher do
++  subject(:fetched_files) { file_fetcher_instance.files }
++
++  let(:file_fetcher_instance) do
++    described_class.new(source: source, credentials: [], repo_contents_path: repo_contents_path)
++  end
++  let(:source) { Dependabot::Source.new(provider: "github", repo: "example/project", directory: "/") }
++  let(:repo_contents_path) { Dir.mktmpdir }
++  let(:repo_files) { { "CMakeLists.txt" => "project(example)" } }
++
++  before do
++    Dependabot::Experiments.register(:enable_beta_ecosystems, true)
++    allow(file_fetcher_instance).to receive_messages(commit: "sha", clone_repo_contents: repo_contents_path)
++    repo_files.each do |name, content|
++      path = File.join(repo_contents_path, name)
++      FileUtils.mkdir_p(File.dirname(path))
++      File.binwrite(path, content)
++    end
++  end
++
++  after { FileUtils.remove_entry(repo_contents_path) }
++
++  it_behaves_like "a dependency file fetcher"
++
++  describe ".required_files_in?" do
++    it "accepts CMakeLists.txt and *.cmake files" do
++      expect(described_class.required_files_in?(%w(README.md CMakeLists.txt))).to be(true)
++      expect(described_class.required_files_in?(%w(dependencies.cmake))).to be(true)
++    end
++
++    it "rejects other files" do
++      expect(described_class.required_files_in?(%w(README.md OldCMakeLists.txt foo.cmake.in))).to be(false)
++    end
++  end
++
++  context "with several kinds of files" do
++    let(:repo_files) do
++      {
++        "CMakeLists.txt" => "project(example)",
++        "dependencies.cmake" => "include(FetchContent)",
++        "config.cmake.in" => "",
++        "README.md" => "",
++        "src/CMakeLists.txt" => ""
++      }
++    end
++
++    it "fetches only the CMake files in the directory" do
++      expect(fetched_files.map(&:name)).to contain_exactly("CMakeLists.txt", "dependencies.cmake")
++    end
++  end
++
++  context "without any CMake files" do
++    let(:repo_files) { { "README.md" => "" } }
++
++    it "raises a DependencyFileNotFound error" do
++      expect { fetched_files }.to raise_error(Dependabot::DependencyFileNotFound, /CMakeLists\.txt/)
++    end
++  end
++
++  context "with a file that isn't valid UTF-8" do
++    let(:repo_files) { { "CMakeLists.txt" => "project(example)", "latin1.cmake" => "# caf\xE9".b } }
++
++    it "skips the file" do
++      expect(fetched_files.map(&:name)).to eq(["CMakeLists.txt"])
++    end
++
++    context "when there are no other files" do
++      let(:repo_files) { { "CMakeLists.txt" => "# caf\xE9".b } }
++
++      it "raises a DependencyFileNotParseable error" do
++        expect { fetched_files }.to raise_error(Dependabot::DependencyFileNotParseable)
++      end
++    end
++  end
++
++  context "when beta ecosystems are disabled" do
++    before { Dependabot::Experiments.register(:enable_beta_ecosystems, false) }
++
++    it "raises a DependencyFileNotFound error" do
++      expect { fetched_files }.to raise_error(Dependabot::DependencyFileNotFound, /beta/)
++    end
++  end
++end
+diff --git a/cmake/spec/dependabot/cmake/file_parser_spec.rb b/cmake/spec/dependabot/cmake/file_parser_spec.rb
+new file mode 100644
+index 0000000..a80b102
+--- /dev/null
++++ b/cmake/spec/dependabot/cmake/file_parser_spec.rb
+@@ -0,0 +1,117 @@
++# typed: false
++# frozen_string_literal: true
++
++require "spec_helper"
++require "dependabot/dependency_file"
++require "dependabot/source"
++require "dependabot/cmake/file_parser"
++require "dependabot/cmake/requirement"
++require_common_spec "file_parsers/shared_examples_for_file_parsers"
++
++RSpec.describe Dependabot::Cmake::FileParser do
++  subject(:dependencies) { parser.parse }
++
++  let(:parser) { described_class.new(dependency_files: files, source: source) }
++  let(:source) { Dependabot::Source.new(provider: "github", repo: "example/project", directory: "/") }
++  let(:files) { [Dependabot::DependencyFile.new(name: "CMakeLists.txt", content: content)] }
++  let(:content) { fixture("manifests", "CMakeLists.txt") }
++
++  def declare(url, tag)
++    "FetchContent_Declare(dep GIT_REPOSITORY #{url} GIT_TAG #{tag})\n"
++  end
++
++  it_behaves_like "a dependency file parser"
++
++  it "finds the declarations with a literal repository and tag" do
++    expect(dependencies.map { |dep| [dep.name, dep.version] }).to eq(
++      [["github.com/nlohmann/json", "3.11.2"], ["github.com/fmtlib/fmt", "10.1.0"]]
++    )
++  end
++
++  it "includes the details needed to update a dependency" do
++    expect(dependencies.first).to have_attributes(
++      package_manager: "cmake",
++      requirements: [{
++        requirement: nil,
++        file: "CMakeLists.txt",
++        source: { type: "git", url: "https://github.com/nlohmann/json.git", ref: "v3.11.2", branch: nil },
++        groups: []
++      }]
++    )
++  end
++
++  it "reports the ecosystem" do
++    expect(parser.ecosystem.name).to eq("cmake")
++    expect(parser.ecosystem.package_manager.name).to eq("cmake")
++  end
++
++  {
++    "v1.2.3" => "1.2.3",
++    "release-1.12.1" => "1.12.1",
++    "20240116.2" => "20240116.2",
++    "v1.0.0-rc1" => "1.0.0-rc1",
++    "main" => nil,
++    "VER-2-13-2" => nil,
++    "0123456789abcdef0123456789abcdef20240116" => "0123456789abcdef0123456789abcdef20240116"
++  }.each do |tag, version|
++    context "with the tag #{tag}" do
++      let(:content) { declare("https://github.com/example/dep", tag) }
++
++      it "has the version #{version.inspect}" do
++        expect(dependencies.map(&:version)).to eq([version])
++      end
++    end
++  end
++
++  [
++    "git@github.com:Example/Dep.git",
++    "ssh://git@github.com/example/dep.git",
++    "https://www.github.com/example/dep/",
++    "https://github.com/example/dep"
++  ].each do |url|
++    context "with the repository #{url}" do
++      let(:content) { declare(url, "v1.0.0") }
++
++      it "uses the normalised name" do
++        expect(dependencies.map(&:name)).to eq(["github.com/example/dep"])
++      end
++    end
++  end
++
++  context "with a repository that isn't remote" do
++    let(:content) { declare("../dep.git", "v1.0.0") + declare("${CMAKE_SOURCE_DIR}/dep", "v1.0.0") }
++
++    it { is_expected.to be_empty }
++  end
++
++  context "with an incomplete or ambiguous declaration" do
++    let(:content) do
++      <<~CMAKE
++        FetchContent_Declare(a GIT_REPOSITORY https://github.com/example/a)
++        FetchContent_Declare(b GIT_REPOSITORY https://github.com/example/b GIT_TAG)
++        FetchContent_Declare(c GIT_REPOSITORY https://github.com/example/c GIT_TAG v1.0.0 GIT_TAG v2.0.0)
++      CMAKE
++    end
++
++    it { is_expected.to be_empty }
++  end
++
++  context "when a repository is declared in several files" do
++    let(:files) do
++      [
++        Dependabot::DependencyFile.new(name: "CMakeLists.txt", content: declare("https://github.com/a/b", "v2.0.0")),
++        Dependabot::DependencyFile.new(name: "deps.cmake", content: declare("git@github.com:a/b.git", "v1.0.0"))
++      ]
++    end
++
++    it "combines them, using the lowest version and a single URL" do
++      expect(dependencies.length).to eq(1)
++
++      dependency = dependencies.first
++      expect(dependency.version).to eq("1.0.0")
++      expect(dependency.requirements.map(&:file)).to eq(%w(CMakeLists.txt deps.cmake))
++      expect(dependency.requirements.map { |req| req.source_string("ref") }).to eq(%w(v2.0.0 v1.0.0))
++      expect(dependency.source_string("url", allowed_types: ["git"])).to eq("https://github.com/a/b")
++    end
++  end
++end
+diff --git a/cmake/spec/dependabot/cmake/file_updater_spec.rb b/cmake/spec/dependabot/cmake/file_updater_spec.rb
+new file mode 100644
+index 0000000..ba17cd2
+--- /dev/null
++++ b/cmake/spec/dependabot/cmake/file_updater_spec.rb
+@@ -0,0 +1,115 @@
++# typed: false
++# frozen_string_literal: true
++
++require "spec_helper"
++require "dependabot/dependency"
++require "dependabot/dependency_file"
++require "dependabot/cmake/file_updater"
++require "dependabot/cmake/requirement"
++require_common_spec "file_updaters/shared_examples_for_file_updaters"
++
++RSpec.describe Dependabot::Cmake::FileUpdater do
++  let(:updater) { described_class.new(dependency_files: files, dependencies: dependencies, credentials: []) }
++  let(:files) { [Dependabot::DependencyFile.new(name: "CMakeLists.txt", content: content)] }
++  let(:content) { fixture("manifests", "CMakeLists.txt") }
++  let(:dependencies) { [dependency("nlohmann/json", [["CMakeLists.txt", "v3.11.2", "v3.12.0"]])] }
++  let(:updated_files) { updater.updated_dependency_files }
++
++  def dependency(repo, changes)
++    requirements = lambda do |index|
++      changes.map do |change|
++        { requirement: nil, file: change.first, groups: [],
++          source: { type: "git", url: "https://github.com/#{repo}.git", ref: change[index], branch: nil } }
++      end
++    end
++
++    Dependabot::Dependency.new(
++      name: "github.com/#{repo}",
++      version: "2",
++      previous_version: "1",
++      requirements: requirements.call(2),
++      previous_requirements: requirements.call(1),
++      package_manager: "cmake"
++    )
++  end
++
++  it_behaves_like "a dependency file updater"
++
++  it "changes only the tag" do
++    expected = content.sub("GIT_TAG        v3.11.2", "GIT_TAG        v3.12.0")
++
++    expect(updated_files.map(&:content)).to eq([expected])
++  end
++
++  context "with a quoted tag" do
++    let(:dependencies) { [dependency("fmtlib/fmt", [["CMakeLists.txt", "10.1.0", "11.0.2"]])] }
++
++    it "keeps the quotes" do
++      expect(updated_files.first.content).to eq(content.sub('"10.1.0"', '"11.0.2"'))
++    end
++  end
++
++  context "with several dependencies" do
++    let(:dependencies) do
++      [
++        dependency("nlohmann/json", [["CMakeLists.txt", "v3.11.2", "v3.12.0"]]),
++        dependency("fmtlib/fmt", [["CMakeLists.txt", "10.1.0", "11.0.2"]])
++      ]
++    end
++
++    it "updates all of them" do
++      expect(updated_files.first.content).to include("GIT_TAG        v3.12.0", '"11.0.2"')
++    end
++  end
++
++  context "with CRLF line endings and multibyte characters" do
++    let(:content) { "# \u4f9d\u5b58\r\n#{fixture('manifests', 'CMakeLists.txt').gsub("\n", "\r\n")}" }
++
++    it "preserves them" do
++      expect(updated_files.first.content).to eq(content.sub("GIT_TAG        v3.11.2", "GIT_TAG        v3.12.0"))
++      expect(updated_files.first.content.encoding).to eq(Encoding::UTF_8)
++    end
++  end
++
++  context "when the repository is declared several times" do
++    let(:files) do
++      [
++        Dependabot::DependencyFile.new(name: "CMakeLists.txt", content: declare("v2.0.0") + declare("v1.0.0")),
++        Dependabot::DependencyFile.new(name: "deps.cmake", content: declare("v1.0.0")),
++        Dependabot::DependencyFile.new(name: "same.cmake", content: declare("v10.0.0"))
++      ]
++    end
++    let(:dependencies) do
++      [
++        dependency(
++          "a/b",
++          [
++            ["CMakeLists.txt", "v2.0.0", "v10.0.0"],
++            ["CMakeLists.txt", "v1.0.0", "v10.0.0"],
++            ["deps.cmake", "v1.0.0", "v10.0.0"],
++            ["same.cmake", "v10.0.0", "v10.0.0"]
++          ]
++        )
++      ]
++    end
++
++    def declare(tag)
++      "FetchContent_Declare(b GIT_REPOSITORY https://github.com/a/b GIT_TAG #{tag})\n"
++    end
++
++    it "updates each declaration, and returns only the changed files" do
++      expect(updated_files.to_h { |file| [file.name, file.content] }).to eq(
++        "CMakeLists.txt" => declare("v10.0.0") * 2,
++        "deps.cmake" => declare("v10.0.0")
++      )
++    end
++  end
++
++  context "when nothing matches" do
++    let(:dependencies) { [dependency("other/repo", [["CMakeLists.txt", "v3.11.2", "v3.12.0"]])] }
++
++    it "raises an error" do
++      expect { updated_files }.to raise_error("No files changed!")
++    end
++  end
++end
+diff --git a/cmake/spec/dependabot/cmake/metadata_finder_spec.rb b/cmake/spec/dependabot/cmake/metadata_finder_spec.rb
+new file mode 100644
+index 0000000..fd367a5
+--- /dev/null
++++ b/cmake/spec/dependabot/cmake/metadata_finder_spec.rb
+@@ -0,0 +1,33 @@
++# typed: false
++# frozen_string_literal: true
++
++require "spec_helper"
++require "dependabot/dependency"
++require "dependabot/cmake/metadata_finder"
++require "dependabot/cmake/requirement"
++require "dependabot/cmake/version"
++require_common_spec "metadata_finders/shared_examples_for_metadata_finders"
++
++RSpec.describe Dependabot::Cmake::MetadataFinder do
++  subject(:finder) { described_class.new(dependency: dependency, credentials: []) }
++
++  let(:dependency) do
++    Dependabot::Dependency.new(
++      name: "github.com/nlohmann/json",
++      version: "3.12.0",
++      package_manager: "cmake",
++      requirements: [{
++        requirement: nil,
++        file: "CMakeLists.txt",
++        groups: [],
++        source: { type: "git", url: "https://github.com/nlohmann/json.git", ref: "v3.12.0", branch: nil }
++      }]
++    )
++  end
++
++  it_behaves_like "a dependency metadata finder"
++
++  it "finds the source repository" do
++    expect(finder.source_url).to eq("https://github.com/nlohmann/json")
++  end
++end
+diff --git a/cmake/spec/dependabot/cmake/requirement_spec.rb b/cmake/spec/dependabot/cmake/requirement_spec.rb
+new file mode 100644
+index 0000000..33e2725
+--- /dev/null
++++ b/cmake/spec/dependabot/cmake/requirement_spec.rb
+@@ -0,0 +1,15 @@
++# typed: false
++# frozen_string_literal: true
++
++require "spec_helper"
++require "dependabot/cmake/requirement"
++require "dependabot/cmake/version"
++
++RSpec.describe Dependabot::Cmake::Requirement do
++  it "accepts several constraints in one string" do
++    requirement = described_class.requirements_array(">= 1.0, < 2.0").first
++
++    expect(requirement).to be_satisfied_by(Dependabot::Cmake::Version.new("1.5"))
++    expect(requirement).not_to be_satisfied_by(Dependabot::Cmake::Version.new("2.0"))
++  end
++end
+diff --git a/cmake/spec/dependabot/cmake/update_checker_spec.rb b/cmake/spec/dependabot/cmake/update_checker_spec.rb
+new file mode 100644
+index 0000000..2b70c90
+--- /dev/null
++++ b/cmake/spec/dependabot/cmake/update_checker_spec.rb
+@@ -0,0 +1,146 @@
++# typed: false
++# frozen_string_literal: true
++
++require "spec_helper"
++require "dependabot/dependency"
++require "dependabot/cmake/update_checker"
++require "dependabot/package/release_cooldown_options"
++require_common_spec "update_checkers/shared_examples_for_update_checkers"
++
++RSpec.describe Dependabot::Cmake::UpdateChecker do
++  let(:checker) do
++    described_class.new(
++      dependency: dependency,
++      dependency_files: [],
++      credentials: [],
++      ignored_versions: ignored_versions,
++      raise_on_ignored: raise_on_ignored,
++      update_cooldown: update_cooldown
++    )
++  end
++  let(:ignored_versions) { [] }
++  let(:raise_on_ignored) { false }
++  let(:update_cooldown) { nil }
++  let(:version) { "3.11.2" }
++  let(:refs) { { "CMakeLists.txt" => "v3.11.2" } }
++  let(:dependency) do
++    Dependabot::Dependency.new(
++      name: "github.com/nlohmann/json",
++      version: version,
++      package_manager: "cmake",
++      requirements: refs.map do |file, ref|
++        { requirement: nil, file: file, groups: [],
++          source: { type: "git", url: "https://github.com/nlohmann/json.git", ref: ref, branch: nil } }
++      end
++    )
++  end
++  let(:updated_refs) { checker.updated_requirements.map { |req| req.source_string("ref") } }
++
++  before do
++    stub_request(:get, "https://github.com/nlohmann/json.git/info/refs?service=git-upload-pack")
++      .to_return(
++        status: 200,
++        body: fixture("git", "upload_packs", "json"),
++        headers: { "content-type" => "application/x-git-upload-pack-advertisement" }
++      )
++    stub_request(:get, "https://api.github.com/repos/nlohmann/json/releases?per_page=100")
++      .to_return(status: 200, body: "[]", headers: { "content-type" => "application/json" })
++  end
++
++  it_behaves_like "an update checker"
++
++  it "updates to the newest stable tag with the same prefix" do
++    expect(checker.latest_version).to eq(Dependabot::Cmake::Version.new("3.12.0"))
++    expect(checker.latest_resolvable_version).to eq(checker.latest_version)
++    expect(checker).not_to be_up_to_date
++    expect(checker.can_update?(requirements_to_unlock: :none)).to be(false)
++    expect(checker.can_update?(requirements_to_unlock: :own)).to be(true)
++    expect(checker.can_update?(requirements_to_unlock: :all)).to be(false)
++    expect(updated_refs).to eq(["v3.12.0"])
++  end
++
++  context "when already on the newest tag" do
++    let(:version) { "3.12.0" }
++    let(:refs) { { "CMakeLists.txt" => "v3.12.0" } }
++
++    it "has nothing to update" do
++      expect(checker).to be_up_to_date
++      expect(updated_refs).to eq(["v3.12.0"])
++    end
++  end
++
++  context "when newer versions are ignored" do
++    let(:ignored_versions) { [">= 3.12, < 4"] }
++
++    it "picks the newest version that isn't" do
++      expect(updated_refs).to eq(["v3.11.3"])
++    end
++
++    context "when that leaves no update" do
++      let(:ignored_versions) { ["> 3.11.2"] }
++
++      it "has nothing to update" do
++        expect(checker).to be_up_to_date
++      end
++
++      context "when raising on ignored versions" do
++        let(:raise_on_ignored) { true }
++
++        it "raises an AllVersionsIgnored error" do
++          expect { checker.latest_version }.to raise_error(Dependabot::AllVersionsIgnored)
++        end
++      end
++    end
++  end
++
++  {
++    "a commit SHA" => ["a" * 40, "a" * 40],
++    "a branch" => ["develop", nil],
++    "a branch that looks like a version" => ["release-3.11", "3.11"]
++  }.each do |description, (ref, ref_version)|
++    context "when pinned to #{description}" do
++      let(:version) { ref_version }
++      let(:refs) { { "CMakeLists.txt" => ref } }
++
++      it "has nothing to update" do
++        expect(checker).to be_up_to_date
++        expect(checker.can_update?(requirements_to_unlock: :own)).to be(false)
++        expect(updated_refs).to eq([ref])
++      end
++    end
++  end
++
++  context "with a cooldown" do
++    let(:update_cooldown) { Dependabot::Package::ReleaseCooldownOptions.new(default_days: 7) }
++    let(:release_ages) { { "v3.12.0" => 2, "v3.11.3" => 30 } }
++
++    before do
++      details = release_ages.map do |tag, days|
++        Dependabot::GitTagWithDetail.new(tag: tag, release_date: (Time.now - (days * 24 * 60 * 60)).iso8601)
++      end
++      allow_any_instance_of(Dependabot::GitMetadataFetcher) # rubocop:disable RSpec/AnyInstance
++        .to receive(:refs_for_tag_with_detail).and_return(details)
++    end
++
++    it "skips versions that are too recent" do
++      expect(updated_refs).to eq(["v3.11.3"])
++    end
++
++    context "when a file already uses a version that is too recent" do
++      let(:refs) { { "CMakeLists.txt" => "v3.12.0", "deps.cmake" => "v3.11.2" } }
++
++      it "doesn't downgrade it" do
++        expect(updated_refs).to eq(["v3.12.0", "v3.11.3"])
++      end
++    end
++  end
++
++  context "when files use different tags" do
++    let(:refs) { { "CMakeLists.txt" => "v3.12.0", "deps.cmake" => "v3.11.2", "sha.cmake" => "a" * 40 } }
++
++    it "updates the outdated ones" do
++      expect(checker).not_to be_up_to_date
++      expect(updated_refs).to eq(["v3.12.0", "v3.12.0", "a" * 40])
++    end
++  end
++end
+diff --git a/cmake/spec/dependabot/cmake_spec.rb b/cmake/spec/dependabot/cmake_spec.rb
+new file mode 100644
+index 0000000..2819bc2
+--- /dev/null
++++ b/cmake/spec/dependabot/cmake_spec.rb
+@@ -0,0 +1,10 @@
++# typed: false
++# frozen_string_literal: true
++
++require "spec_helper"
++require "dependabot/cmake"
++require_common_spec "shared_examples_for_autoloading"
++
++RSpec.describe Dependabot::Cmake do
++  it_behaves_like "it registers the required classes", "cmake"
++end
+diff --git a/cmake/spec/fixtures/git/upload_packs/json b/cmake/spec/fixtures/git/upload_packs/json
+new file mode 100644
+index 0000000000000000000000000000000000000000..74ddc926a9fde4df714bdd49a4ea54ba2dc756f6
+GIT binary patch
+literal 693
+zcma)(!HOF(42FB|Qw;Pxi6qOmT-ZaQg}z0xEO`@}O+qFK^zG|OFJbpmgOR~}pMOgL
+z=wGJAFZX@(m)HGuzMT)JYV*0a-=E>Jq%ulP+St6c4n12$AuKd%jqDLvLl3P?KYx7t
+z{^{*@xbA-qe!A}V$A@WJ_U5zJqfMv2%;tw{ot8gu7w<1C^K~4S?ar$$Tl2dgPUoq<
+z`tiC(+K#=u=}5!y-$_0SS3Y{Nj6J&NHsU91#S8Ur)iA55aTzc4BGVIp@q^dJ=deK>
+zlF$jj6Qim{pb|-t1zM<qG9?&>5^L{~|4FX(b=lqr44e4CBf#jGOYUe`yo2Vhp3xHl
+zk02u1M7h1gaYGNhb_~cN3A3tnswDv>k41eXNWJCUQxW=rhX<~Zosk_QCBYz;B{hv4
+zY)nz821jtG`VOZJ44g@wnQ;^n!v>a65=*c#8s%}lsvE@kjPnLIFkjl*J*Fm@V$!5B
+fNF;;ACA7#&#bRlo8bVJLp1*IWw#;R<3<JPl9~H<E
+
+literal 0
+HcmV?d00001
+
+diff --git a/cmake/spec/fixtures/manifests/CMakeLists.txt b/cmake/spec/fixtures/manifests/CMakeLists.txt
+new file mode 100644
+index 0000000..55a12b5
+--- /dev/null
++++ b/cmake/spec/fixtures/manifests/CMakeLists.txt
+@@ -0,0 +1,41 @@
++cmake_minimum_required(VERSION 3.24)
++project(example)
++
++include(FetchContent)
++
++# GIT_TAG 1.8.0 is broken on Windows, see FetchContent_Declare(json GIT_TAG 1.8.0)
++FetchContent_Declare(
++    json
++    GIT_REPOSITORY https://github.com/nlohmann/json.git
++    GIT_TAG        v3.11.2 # keep in sync with the docs (v3.11.2)
++    GIT_SHALLOW    TRUE
++)
++
++#[[
++FetchContent_Declare(
++    disabled
++    GIT_REPOSITORY https://github.com/example/disabled.git
++    GIT_TAG        v1.0.0
++)
++]]
++
++fetchcontent_declare(fmt GIT_REPOSITORY "https://github.com/fmtlib/fmt" GIT_TAG "10.1.0")
++
++FetchContent_Declare(
++    from_variable
++    GIT_REPOSITORY https://github.com/example/variable.git
++    GIT_TAG        ${VARIABLE_VERSION}
++)
++
++FetchContent_Declare(
++    archive
++    URL https://example.com/archive-1.0.0.tar.gz
++)
++
++FetchContent_Declare(
++    lame
++    SVN_REPOSITORY https://svn.example.com/lame
++    SVN_REVISION   -r6403
++)
++
++FetchContent_MakeAvailable(json fmt)
+diff --git a/cmake/spec/spec_helper.rb b/cmake/spec/spec_helper.rb
+new file mode 100644
+index 0000000..b1b900d
+--- /dev/null
++++ b/cmake/spec/spec_helper.rb
+@@ -0,0 +1,12 @@
++# typed: false
++# frozen_string_literal: true
++
++def common_dir
++  @common_dir ||= Gem::Specification.find_by_name("dependabot-common").gem_dir
++end
++
++def require_common_spec(path)
++  require "#{common_dir}/spec/dependabot/#{path}"
++end
++
++require "#{common_dir}/spec/spec_helper.rb"
+diff --git a/common/lib/dependabot/config/file.rb b/common/lib/dependabot/config/file.rb
+index 4395c50..e8818d1 100644
+--- a/common/lib/dependabot/config/file.rb
++++ b/common/lib/dependabot/config/file.rb
+@@ -65,6 +65,7 @@ module Dependabot
+           "bun" => "bun",
+           "bundler" => "bundler",
+           "cargo" => "cargo",
++          "cmake" => "cmake",
+           "composer" => "composer",
+           "deno" => "deno",
+           "conda" => "conda",
+diff --git a/docker-bake.hcl b/docker-bake.hcl
+index cbf1760..4e841f4 100644
+--- a/docker-bake.hcl
++++ b/docker-bake.hcl
+@@ -21,6 +21,7 @@ variable "ECOSYSTEMS" {
+     { name = "bun", image = "bun", dockerfile = "bun/Dockerfile" },
+     { name = "bundler", image = "bundler", dockerfile = "bundler/Dockerfile" },
+     { name = "cargo", image = "cargo", dockerfile = "cargo/Dockerfile" },
++    { name = "cmake", image = "cmake", dockerfile = "cmake/Dockerfile" },
+     { name = "composer", image = "composer", dockerfile = "composer/Dockerfile" },
+     { name = "conda", image = "conda", dockerfile = "conda/Dockerfile" },
+     { name = "deno", image = "deno", dockerfile = "deno/Dockerfile" },
+diff --git a/omnibus/dependabot-omnibus.gemspec b/omnibus/dependabot-omnibus.gemspec
+index 4c7c1cf..e98f5cc 100644
+--- a/omnibus/dependabot-omnibus.gemspec
++++ b/omnibus/dependabot-omnibus.gemspec
+@@ -31,6 +31,7 @@ Gem::Specification.new do |spec|
+   spec.add_dependency "dependabot-bun", Dependabot::VERSION
+   spec.add_dependency "dependabot-bundler", Dependabot::VERSION
+   spec.add_dependency "dependabot-cargo", Dependabot::VERSION
++  spec.add_dependency "dependabot-cmake", Dependabot::VERSION
+   spec.add_dependency "dependabot-common", Dependabot::VERSION
+   spec.add_dependency "dependabot-composer", Dependabot::VERSION
+   spec.add_dependency "dependabot-conda", Dependabot::VERSION
+diff --git a/omnibus/lib/dependabot/omnibus.rb b/omnibus/lib/dependabot/omnibus.rb
+index 2abb33c..57e377d 100644
+--- a/omnibus/lib/dependabot/omnibus.rb
++++ b/omnibus/lib/dependabot/omnibus.rb
+@@ -6,6 +6,7 @@ require "dependabot/bazel"
+ require "dependabot/bun"
+ require "dependabot/bundler"
+ require "dependabot/cargo"
++require "dependabot/cmake"
+ require "dependabot/composer"
+ require "dependabot/conda"
+ require "dependabot/deno"
+diff --git a/rakelib/support/helpers.rb b/rakelib/support/helpers.rb
+index 6442c2c..ed66ead 100644
+--- a/rakelib/support/helpers.rb
++++ b/rakelib/support/helpers.rb
+@@ -25,6 +25,7 @@ class RakeHelpers
+     bun/dependabot-bun.gemspec
+     bundler/dependabot-bundler.gemspec
+     cargo/dependabot-cargo.gemspec
++    cmake/dependabot-cmake.gemspec
+     composer/dependabot-composer.gemspec
+     conda/dependabot-conda.gemspec
+     deno/dependabot-deno.gemspec
+diff --git a/script/dependabot b/script/dependabot
+index a16ce53..4ec8093 100755
+--- a/script/dependabot
++++ b/script/dependabot
+@@ -5,6 +5,7 @@ touch .core-bash_history # allow bash history to persist across invocations
+ dependabot \
+   -v "$(pwd)"/.core-bash_history:/home/dependabot/.bash_history \
+   -v "$(pwd)"/apm:/home/dependabot/apm \
++  -v "$(pwd)"/cmake:/home/dependabot/cmake \
+   -v "$(pwd)"/deno:/home/dependabot/deno \
+   -v "$(pwd)"/nix:/home/dependabot/nix \
+   -v "$(pwd)"/sbt:/home/dependabot/sbt \
+diff --git a/updater/Gemfile b/updater/Gemfile
+index caa044f..9cc1833 100644
+--- a/updater/Gemfile
++++ b/updater/Gemfile
+@@ -7,6 +7,7 @@ gem "dependabot-bazel", path: "../bazel"
+ gem "dependabot-bun", path: "../bun"
+ gem "dependabot-bundler", path: "../bundler"
+ gem "dependabot-cargo", path: "../cargo"
++gem "dependabot-cmake", path: "../cmake"
+ gem "dependabot-common", path: "../common"
+ gem "dependabot-composer", path: "../composer"
+ gem "dependabot-conda", path: "../conda"
+diff --git a/updater/Gemfile.lock b/updater/Gemfile.lock
+index d9fa1bc..e5065cf 100644
+--- a/updater/Gemfile.lock
++++ b/updater/Gemfile.lock
+@@ -29,6 +29,12 @@ PATH
+     dependabot-cargo (0.409.0)
+       dependabot-common (= 0.409.0)
+ 
++PATH
++  remote: ../cmake
++  specs:
++    dependabot-cmake (0.409.0)
++      dependabot-common (= 0.409.0)
++
+ PATH
+   remote: ../common
+   specs:
+@@ -599,6 +605,7 @@ DEPENDENCIES
+   dependabot-bun!
+   dependabot-bundler!
+   dependabot-cargo!
++  dependabot-cmake!
+   dependabot-common!
+   dependabot-composer!
+   dependabot-conda!
+@@ -690,6 +697,7 @@ CHECKSUMS
+   dependabot-bun (0.409.0)
+   dependabot-bundler (0.409.0)
+   dependabot-cargo (0.409.0)
++  dependabot-cmake (0.409.0)
+   dependabot-common (0.409.0)
+   dependabot-composer (0.409.0)
+   dependabot-conda (0.409.0)
+diff --git a/updater/lib/dependabot/setup.rb b/updater/lib/dependabot/setup.rb
+index 8aef939..bc62158 100644
+--- a/updater/lib/dependabot/setup.rb
++++ b/updater/lib/dependabot/setup.rb
+@@ -28,6 +28,7 @@ Sentry.init do |config|
+     dependabot-updater/lib|
+     apm|
+     bazel|
++    cmake|
+     common|
+     bundler|
+     cargo|
+@@ -76,6 +77,7 @@ require "dependabot/bazel"
+ require "dependabot/bun"
+ require "dependabot/bundler"
+ require "dependabot/cargo"
++require "dependabot/cmake"
+ require "dependabot/composer"
+ require "dependabot/conda"
+ require "dependabot/deno"
+-- 
+2.43.0
+
