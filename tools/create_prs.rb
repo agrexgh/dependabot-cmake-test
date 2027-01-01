@@ -22,7 +22,7 @@ credentials = [Dependabot::Credential.new(
   "username" => "x-access-token", "password" => ENV.fetch("GH_TOKEN")
 )]
 source = Dependabot::Source.new(
-  provider: "github", repo: ENV.fetch("GITHUB_REPOSITORY"), directory: "/", branch: ENV.fetch("GITHUB_REF_NAME")
+  provider: "github", repo: ENV.fetch("GITHUB_REPOSITORY"), directory: "/"
 )
 path = File.join(Dir.mktmpdir, "repo")
 common = { credentials: credentials, repo_contents_path: path }
@@ -52,5 +52,7 @@ deps.each do |dep|
     source: source, base_commit: fetcher.commit, dependencies: updated,
     files: updated_files, credentials: credentials, label_language: true
   ).create
-  puts "#{dep.name}: #{dep.version} -> #{updated.first.version} #{pr ? pr.html_url : '(既存のPRあり)'}"
+  puts "#{dep.name}: #{dep.version} -> #{updated.first.version} #{pr ? pr.html_url : '(作成なし)'}"
+rescue Dependabot::PullRequestCreator::UnmergedPRExists => e
+  puts "#{dep.name}: #{e.message}"
 end

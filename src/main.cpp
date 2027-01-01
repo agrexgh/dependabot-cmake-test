@@ -1,3 +1,5 @@
+#include <cstdint> // cxxopts v3.1.1は新しいGCCで<cstdint>が先に必要
+
 #include <cxxopts.hpp>
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
