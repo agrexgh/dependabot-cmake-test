@@ -12,6 +12,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build
+      # 見本の古いnlohmann/jsonは、CMake 4では互換設定がないと構成できない
+      - run: cmake -S . -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5
       - run: cmake --build build -j
       - run: ./build/app
